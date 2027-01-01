@@ -1,0 +1,62 @@
+name: Publish FIT Core to GitHub Packages
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'framework/pom.xml'
+      - 'framework/dependency/**'
+      - 'framework/fit/java/**'
+      - '.github/workflows/publish-fit-core-packages.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  test-and-publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21 & Maven GitHub Packages auth
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+          server-id: github
+          server-username: ${{ github.actor }}
+          server-password: MAVEN_PASSWORD
+
+      - name: Install parent POMs & BOM
+        working-directory: framework
+        run: |
+          mvn -B -N -DskipTests install
+          mvn -B -f dependency/pom.xml -DskipTests install
+
+      - name: Build & test fit-plugin and fit-runtime
+        working-directory: framework/fit/java
+        run: |
+          mvn -B -pl fit-plugin,fit-runtime -am -DskipTests install
+          mvn -B -pl fit-plugin,fit-runtime test
+
+      - name: Publish FIT Core (fit-api, fit-plugin, fit-runtime, fit-spring-boot-starter) to GitHub Packages
+        working-directory: framework
+        env:
+          MAVEN_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          REPO="github::https://maven.pkg.github.com/${{ github.repository }}"
+          FLAGS="-B -DskipTests -Dgpg.skip=true -Dmaven.javadoc.skip=true -Dmaven.source.skip=true -DskipPublishing=true"
+
+          mvn $FLAGS -N install org.apache.maven.plugins:maven-deploy-plugin:3.1.2:deploy \
+            -DaltDeploymentRepository="$REPO"
+
+          mvn $FLAGS -f dependency/pom.xml install org.apache.maven.plugins:maven-deploy-plugin:3.1.2:deploy \
+            -DaltDeploymentRepository="$REPO"
+
+          mvn $FLAGS -f fit/java/pom.xml -pl fit-starters/fit-spring-boot-starter -am \
+            install org.apache.maven.plugins:maven-deploy-plugin:3.1.2:deploy \
+            -DaltDeploymentRepository="$REPO"
