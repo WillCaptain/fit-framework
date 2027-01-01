@@ -417,6 +417,15 @@ public abstract class AbstractPlugin extends AbstractDisposable implements Plugi
     }
 
     @Override
+    protected void dispose0() {
+        this.container.dispose();
+        this.config = null;
+        this.sr = null;
+        this.resolverOfResources = null;
+        this.importedConfigChain = null;
+    }
+
+    @Override
     public PackageScanner scanner(PackageScanner.Callback callback) {
         return new PluginClassLoaderScanner(this.pluginClassLoader(), callback);
     }
